@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Piloted Drone Swarm (PiDS) Simulator, version 1.3.3, Dec '26
+  Piloted Drone Swarm (PiDS) Simulator, version 1.3.4, Dec '26
   © 2026 Abhijit Rao. Shared for academic and research purposes. Comments, collaboration and attribution are welcome.
   Licensed under the PolyForm Noncommercial License 1.0.0. https://polyformproject.org/licenses/noncommercial/1.0.0
   Required Notice: Copyright 2026 Abhijit Rao (https://github.com/gigaray/pids)
@@ -213,7 +213,7 @@ td .d{max-width:44ch}
 
 <script>
 {
-const VERSION='1.3.3', BUILD='Dec \'26';
+const VERSION='1.3.4', BUILD='Dec \'26';
 const OWNER='© 2026 Abhijit Rao. Shared for academic and research purposes. Comments, collaboration and attribution are welcome. Licensed under the PolyForm Noncommercial License 1.0.0.', CREDIT='Specification by Abhijit Rao: swarm scheduling, kinematic limits, minimum pad separation (d ≥ 4δ, where δ is GPS drift) and low-glare interface design. Implementation: generative AI (Claude Opus 5.6), with human review at each step.';
 const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // key, unit, default, min, max, step, definition
@@ -368,8 +368,8 @@ function calc(){
  const w=[];
  if(!M.ok){const F=fits(v),a=F[0],b=F.at(-1);w.push(`Drones are too close: ${tight(M)}, and ${v.gps_drift_m} m of GPS drift needs ${M.min_pad_spacing_m} m. `+(F.length?`Set drones_per_launch to ${a==b?a:a+' to '+b}. <button type="button" data-fit="${b}">Use ${b}</button>`:'No drones_per_launch fits. Use fewer drones or fewer sets.'))}
  if(M.pct>80)w.push(M.pct>100?'The longest flight needs more than one full battery pack.':'The longest flight uses more than 80% of the battery pack.');
- const big=M.largest_set; // the WiFi design allows 20 drones per access point, and only channels 1, 6 and 11 do not overlap
- if(big>=20||S>3)w.push(`This is a what-if: ${N} drones on ${S} access point${S>1?'s, one per set,':''} means up to ${big} drones on ${S>1?'each':'that'} AP for 2.4 GHz telemetry.* `+(S>3?'Only three 2.4 GHz channels do not overlap, so some access points would share one.':'')+'<small>* Please refer to the companion documentation for the recommended dual-band AP specifications and the broader use of 2.4 GHz and 5 GHz in an environment crowded with 2.4 GHz ExpressLRS RX/TX links.</small>');
+ const big=M.largest_set; // always shown; only channels 1, 6 and 11 do not overlap, so more than three sets must share
+ w.push(`This is a what-if: ${N} drone${N>1?'s':''} on ${S} access point${S>1?'s, one per set,':''} means up to ${big} drone${big>1?'s':''} on ${S>1?'each':'that'} AP for 2.4 GHz telemetry.* `+(S>3?'Only three 2.4 GHz channels do not overlap, so some access points would share one.':'')+'<small>* Please refer to the companion documentation for the recommended dual-band AP specifications and the broader use of 2.4 GHz and 5 GHz in an environment crowded with 2.4 GHz ExpressLRS RX/TX links.</small>');
  if(v.touchdown_rate_mps>v.descent_rate_mps)w.push('The touchdown speed is faster than the descent speed.');
  $('warn').innerHTML=w.map(x=>`<p class="warn">${x}</p>`).join('');$('warn').hidden=!w.length;
  $('t').max=E; st.t=Math.min(st.t,E); tick(); table(); store();
