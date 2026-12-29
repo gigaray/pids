@@ -29,7 +29,11 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f8f1de,#1b1810);--ink:light-dark(#222222,#f0e9d8);--soft:light-dark(#514a39,#b8af98);--line:light-dark(#d3c6a3,#3d3728);--pane:light-dark(#ebdfc0,#2a2519);--mag:light-dark(#67490f,#d9bf82);
---field:light-dark(#4d4e28,#3f4024);--wait:#f6f1e3;--climb:#a8cbd6;--loiter:#e6cd5e;--down:#dd9160;--land:#24240f}
+--field:light-dark(#4d4e28,#3f4024);--wait:#f6f1e3;--climb:#a8cbd6;--loiter:#e6cd5e;--down:#dd9160;--land:#24240f;
+--res-h:light-dark(#e8d08a,#4a3d17);--res-a:light-dark(#f9edca,#2a2411);--res-b:light-dark(#f3e2b0,#352d15);
+--int-h:light-dark(#b9d3d8,#27434c);--int-a:light-dark(#e6eeea,#18262b);--int-b:light-dark(#d6e4e5,#1f3037);
+--spc-h:light-dark(#c6d197,#3c4822);--spc-a:light-dark(#ebefd5,#212815);--spc-b:light-dark(#dde5c0,#2b341b);
+--inp-h:light-dark(#e9bf9f,#553624);--inp-a:light-dark(#f8e7d8,#2d1f17);--inp-b:light-dark(#f2d8c3,#39271c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;overflow-x:clip}
@@ -158,7 +162,8 @@ main{display:grid;gap:14px;padding-bottom:32px}
 .cell svg text{font:500 13px Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;fill:#fdfaf0;text-anchor:middle}
 .cell dl{margin:0;display:grid;grid-template-columns:auto 1fr;font-size:15px}
 .cell dt,.cell dd{margin:0;padding:3px 0;border-bottom:1px solid var(--line)}
-.cell dt{color:var(--soft);padding-right:12px}.cell dd{font-weight:600}
+.cell dt{color:var(--soft);padding-inline:8px 12px}.cell dd{font-weight:600}
+.cell dt,.cell dd{background:var(--spc-a)}.cell :is(dt,dd):nth-child(4n+3),.cell :is(dt,dd):nth-child(4n+4){background:var(--spc-b)}
 .cell p{grid-column:1/-1;margin:0;max-width:72ch;font-size:14px;color:var(--soft)}
 #fit{font-size:16px;font-weight:600;color:var(--ink);margin-bottom:6px}#fit.bad{color:light-dark(#a3320b,#ffab85)}
 .warn small{display:block;font-size:14px;font-weight:400;margin-top:4px}
@@ -179,11 +184,14 @@ footer{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:li
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
-th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal;position:sticky;left:0;background:var(--bg);min-width:150px}
+th:first-child,td:first-child{text-align:left;white-space:normal;position:sticky;left:0;background:var(--bg);min-width:150px}
 td:nth-child(2),th:nth-child(2){text-align:left;color:var(--soft)}
 thead th{vertical-align:bottom;border-bottom:2px solid var(--ink)}
 thead button{min-height:28px;font-size:13px;padding:0 7px;margin:2px 4px 0 0}
-.sec td{font:700 16px/1.2 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;color:var(--mag);padding-top:14px}
+.sec td{font:700 16px/1.2 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;padding-block:8px}
+.res{--h:var(--res-h);--a:var(--res-a);--b:var(--res-b)}.int{--h:var(--int-h);--a:var(--int-a);--b:var(--int-b)}
+.spc{--h:var(--spc-h);--a:var(--spc-a);--b:var(--spc-b)}.inp{--h:var(--inp-h);--a:var(--inp-a);--b:var(--inp-b)}
+tbody td,tbody td:first-child{background:var(--a)}tbody tr:nth-child(odd) td{background:var(--b)}tbody .sec td:first-child{background:var(--h);color:var(--ink)}
 .big td{font-weight:700}
 td .d{max-width:44ch}
 .foot{color:var(--soft);font-size:14px;margin:12px 0 0;max-width:72ch}
@@ -402,11 +410,11 @@ $('t').oninput=e=>{st.t=+e.target.value;tick()};
 const cols=()=>[{n:'Current',v:st.v},...st.cases], num=(x,dp)=>dp?x.toFixed(1):String(Math.round(x));
 function table(){
  const C=cols().map(c=>({...c,m:model(c.v)})), n=C.length+2, dif=P.filter(p=>C.some(c=>c.v[p[0]]!=C[0].v[p[0]]));
- const row=(k,u,d,f,b)=>`<tr${b?' class="big"':''}><td>${K(k,d)}<div class="d">${esc(d)}</div></td><td>${u}</td>${C.map(c=>`<td>${f(c)}</td>`).join('')}</tr>`, sec=t=>`<tr class="sec"><td colspan="${n}">${t}</td></tr>`;
- $('tab').innerHTML=`<thead><tr><th>Name</th><th>Unit</th>${C.map((c,i)=>`<th>${esc(c.n)}${i?`<br><button type="button" data-load="${i-1}" aria-label="Load ${esc(c.n)} into the inputs">Load</button><button type="button" data-del="${i-1}" aria-label="Remove ${esc(c.n)}">Remove</button>`:''}</th>`).join('')}</tr></thead><tbody>`+
- (dif.length?sec('Inputs that differ')+dif.map(p=>row(p[0],p[1],p[6],c=>c.v[p[0]])).join(''):'')+
- sec('Results')+RES.map(r=>row(r[0],r[1],r[2],c=>r[1]=='min:s'?mmss(c.m[r[3]]):r[3]=='fit'?c.m.fit:num(c.m[r[3]]),BIG.includes(r[0]))).join('')+
- sec('Interim values')+INT.map(r=>row(r[0],r[1],r[2],c=>num(c.m[r[0]],r[3]))).join('')+sec('Space per drone')+SPACE.map(r=>row(r[0],r[1],r[2],c=>num(c.m[r[0]],r[3]))).join('')+'</tbody>';
+ const row=(k,u,d,f,b)=>`<tr${b?' class="big"':''}><td>${K(k,d)}<div class="d">${esc(d)}</div></td><td>${u}</td>${C.map(c=>`<td>${f(c)}</td>`).join('')}</tr>`, sec=(t,c,rows)=>`<tbody class="${c}"><tr class="sec"><td colspan="${n}">${t}</td></tr>${rows.join('')}</tbody>`;
+ $('tab').innerHTML=`<thead><tr><th>Name</th><th>Unit</th>${C.map((c,i)=>`<th>${esc(c.n)}${i?`<br><button type="button" data-load="${i-1}" aria-label="Load ${esc(c.n)} into the inputs">Load</button><button type="button" data-del="${i-1}" aria-label="Remove ${esc(c.n)}">Remove</button>`:''}</th>`).join('')}</tr></thead>`+
+ (dif.length?sec('Inputs that differ','inp',dif.map(p=>row(p[0],p[1],p[6],c=>c.v[p[0]]))):'')+
+ sec('Results','res',RES.map(r=>row(r[0],r[1],r[2],c=>r[1]=='min:s'?mmss(c.m[r[3]]):r[3]=='fit'?c.m.fit:num(c.m[r[3]]),BIG.includes(r[0]))))+
+ sec('Interim values','int',INT.map(r=>row(r[0],r[1],r[2],c=>num(c.m[r[0]],r[3]))))+sec('Space per drone','spc',SPACE.map(r=>row(r[0],r[1],r[2],c=>num(c.m[r[0]],r[3]))));
 }
 $('tab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.load){st.v={...st.cases[b.dataset.load].v};put();calc()}else if(b.dataset.del){st.cases.splice(b.dataset.del,1);table();store()}});
 const say=(s)=>{$('msg').textContent=s;setTimeout(()=>{if($('msg').textContent==s)$('msg').textContent=''},5000)};
