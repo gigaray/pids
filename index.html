@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<!--
+  Piloted Drone Swarm (PiDS) Simulator, version 1.2.2, Dec '26
+  © 2026 Abhijit Rao. Shared for academic and research purposes. Comments, collaboration and attribution are welcome.
+  Licensed under the PolyForm Noncommercial License 1.0.0. https://polyformproject.org/licenses/noncommercial/1.0.0
+  Required Notice: Copyright 2026 Abhijit Rao (https://github.com/gigaray/pids)
+  Specification by Abhijit Rao: swarm scheduling, kinematic limits, minimum pad separation (d ≥ 4δ, where δ is GPS drift) and low-glare interface design. Implementation: generative AI (Claude Opus 5.6), with human review at each step.
+-->
+<html lang="en"><head><meta charset="utf-8">
+<title>Piloted Drone Swarm (PiDS) Simulator</title>
+<meta name="claude:search" content="Classroom simulator of a piloted drone swarm. Set the number of drones, sets, heights, speeds, waits and battery, then watch each launch climb, loiter, descend and land on a field drawing with a timeline. Shows when the last set lands, the longest flight and battery used, compares saved cases, checks the space and fence per drone against GPS drift, and saves a CSV for Excel. A swarm launch planner or flight timing calculator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f8f1de,#1b1810);--ink:light-dark(#222222,#f0e9d8);--soft:light-dark(#514a39,#b8af98);--line:light-dark(#d3c6a3,#3d3728);--pane:light-dark(#ebdfc0,#2a2519);--mag:light-dark(#67490f,#d9bf82);
+--field:light-dark(#4d4e28,#3f4024);--wait:#f6f1e3;--climb:#a8cbd6;--loiter:#e6cd5e;--down:#dd9160;--land:#24240f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;overflow-x:clip}
+main,header{max-width:1240px;margin:auto;padding-inline:16px}
+h1,h2{font-family:Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;line-height:1.05;margin:0}
+h1{font-size:32px}h2{font-size:19px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:6px;min-height:36px;padding:4px 12px;font-weight:600}
+:focus-visible{outline:3px solid var(--mag);outline-offset:1px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{padding-block:18px 12px}
+header p{margin:0 0 12px;max-width:68ch}header h1+p{margin-top:8px;font-weight:600;color:var(--mag)}
+header a{color:inherit;text-underline-offset:3px}
+.notes{display:grid;gap:6px;margin:0;padding:0;border:0}
+.notes label{display:flex;gap:8px;font-size:15px;color:var(--soft)}
+.notes input{flex:none;width:16px;height:16px;margin:4px 0 0}
+.notes b{color:var(--mag);font-weight:600}
+</style>
+<header>
+<h1>Piloted Drone Swarm (PiDS) Simulator</h1>
+<p>An independent project put together by Abhijit Rao, inspired by the UCI <a href="https://www.techrxiv.org/doi/full/10.36227/techrxiv.175695608.82891552/v1" target="_blank" rel="noopener">ECPS 295</a> Drone class (Fall 2026).</p>
+<p>Plan a flight of up to 60 drones, each with its own pilot. Change the inputs to see roughly how long the flight takes, how much battery it uses, and whether the drones have enough space. Use the spacing to draw up fencing requirements in Mission Planner or a similar tool. The results are estimates for classroom use.</p>
+<p>This simulation is not a flight authorization tool, and it may not conform to the FAA regulations for your locality.</p>
+<fieldset class="notes" disabled aria-label="Notices">
+<label><input type="checkbox" id="n1" checked><span><b>UCI-ARC is in Class C controlled airspace (SNA).</b> 50 ft (15 m) AGL is the hard ceiling, with instant automated LAANC approval.</span></label>
+<label><input type="checkbox" id="n2" checked><span>Each recreational flyer holds a TRUST certificate.</span></label>
+<label><input type="checkbox" id="n3" checked><span>Units are metric. Propeller size is in inches.</span></label>
+</fieldset>
+</header>
+
+<style>
+main{display:grid;gap:14px;padding-bottom:32px}
+.top{display:grid;gap:14px}#in{grid-area:in}.sim{grid-area:sim}.cases{grid-area:cases}
+.top{grid-template:"sim" "in" "cell" "cases"/minmax(0,1fr)}
+@media(min-width:680px){.top{grid-template:"in sim" auto "in cell" auto "in cases" 1fr/clamp(226px,27vw,310px) minmax(0,1fr);align-items:start}}
+#in{background:var(--pane);border-radius:10px;padding:10px 12px;display:grid;gap:2px}
+.bar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:space-between}
+.bar button{font-size:14px;padding:2px 10px}
+#in h3{margin:10px 0 0;font:700 15px/1.2 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;color:var(--mag);border-top:1px solid var(--line);padding-top:8px}
+.r{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px;padding-top:4px}
+.k{border:0;background:none;padding:0;min-height:26px;text-align:left;font:500 14px/1.35 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;text-decoration:underline dotted var(--soft);text-underline-offset:3px;overflow-wrap:anywhere}
+.v{display:flex;align-items:center;gap:4px;font-size:14px;color:var(--soft)}
+.v input,.v select{width:56px;height:28px;font-size:16px;font-weight:600;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:0 6px;text-align:left;-moz-appearance:textfield}
+.v input::-webkit-inner-spin-button{display:none;-webkit-appearance:none}
+.v span{min-width:30px}
+#location{width:118px;background:none;border-color:transparent;outline-color:var(--line)}
+.r input[type=range]{grid-column:1/-1;width:100%;height:20px;margin:0;accent-color:var(--mag)}
+.d{display:none;grid-column:1/-1;font-size:14px;line-height:1.5;color:var(--soft)}
+.defs .d{display:block}
+#tip{position:fixed;z-index:9;max-width:270px;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.5;padding:7px 10px;border-radius:6px;pointer-events:none}
+@media(pointer:coarse){.r input[type=range]{height:34px}.k{min-height:34px}.v input,.v select{height:36px}}
+</style>
+<div id="tip" role="tooltip" hidden></div>
+<main>
+<div class="top">
+<form id="in" autocomplete="off" aria-label="Inputs">
+<div class="bar"><h2>Inputs</h2><span><button type="button" id="showdefs" aria-pressed="false">Definitions</button> <button type="button" id="reset">Defaults</button></span></div>
+<div id="rows"></div>
+</form>
+
+<style>
+.sim{background:var(--field);color:#fdfaf0;border-radius:10px;padding:14px;display:grid;gap:12px}
+.key{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.key div{font-size:15px;line-height:1.2}.key b{display:block;font:700 clamp(28px,4.4vw,44px)/1 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif}
+.warn{margin:0;background:#f8f1de;color:#4a3006;border-radius:6px;padding:6px 10px;font-size:15px;font-weight:500}
+.play{display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center}
+.play button,.play select{background:#f8f1de;color:#222;border:0;border-radius:6px;min-height:40px;font-weight:600;padding:0 10px}
+.play button{width:76px}
+#clock{font:700 26px/1 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;min-width:62px;font-variant-numeric:tabular-nums}
+#t{width:100%;height:40px;margin:0;accent-color:#e6cd5e}
+.stat{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px}
+.stat span{display:flex;gap:6px;align-items:center}
+.stat i{width:14px;height:14px;border-radius:50%}
+.stat b{font-variant-numeric:tabular-nums;display:inline-block;min-width:2.6ch}
+.stat .nx{width:20px;border-radius:4px;border:1.5px dashed #e6cd5e}
+#sets{display:grid;gap:8px}
+.set{border:1.5px solid rgba(248,241,222,.5);border-radius:6px;padding:8px;container-type:inline-size}
+.set h3{margin:0 0 2px;font:700 15px/1.2 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;text-align:left}
+.L{--h:0;margin-top:6px;padding:7px 6px 5px;border:1.5px solid transparent;border-radius:6px;background:rgba(255,255,255,.04)}
+.L[data-s="0"]{opacity:.7}.L.next{opacity:1;border:1.5px dashed #e6cd5e}
+.L p{margin:5px 0 0;width:var(--pw,100%);max-width:100%;font-size:13px;line-height:1.35;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px;font-variant-numeric:tabular-nums}
+.dr{display:flex;flex-wrap:wrap;gap:6px 8px;--d:clamp(22px,calc((100cqw - 15px - 8px*(var(--n) - 1))/var(--n)),30px)}
+.dr i{--k:1;font:600 13px/var(--d) Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;width:var(--d);height:var(--d);border-radius:50%;text-align:center;color:#222;transform:translate(calc(var(--h)*var(--k)*-2px),calc(var(--h)*var(--k)*-3px));box-shadow:calc(var(--h)*var(--k)*5px) calc(var(--h)*var(--k)*8px) 2px rgba(0,0,0,.38)}
+.s0{background:var(--wait)}.s1{background:var(--climb)}.s2{background:var(--loiter)}.s3{background:var(--down)}.s4{background:var(--land);color:#dcd8b8!important;outline:1.5px solid #cfc48f;outline-offset:-1.5px}
+#gantt{position:relative;max-height:370px;overflow-y:auto;padding-top:10px;cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.g{display:grid;grid-template-columns:104px 1fr;gap:8px;align-items:center;height:20px;font-size:13px;white-space:nowrap}
+.tr{position:relative;height:13px;background:rgba(255,255,255,.13);border-radius:2px;overflow:hidden}
+.tr i{position:absolute;top:0;bottom:0}
+.ax{position:relative;height:18px}.ax span{position:absolute;transform:translateX(-50%);font-variant-numeric:tabular-nums}.ax span:first-child{transform:none}
+#ph::before{content:'';position:absolute;top:0;left:-6px;width:14px;height:14px;border-radius:50%;background:#f8f1de;border:2px solid #222}
+#ph{position:absolute;top:0;width:2px;background:#f8f1de;pointer-events:none}
+</style>
+<section class="sim" aria-label="Simulation">
+<div class="key"><div><b id="kEnd"></b>last set lands (min:s)</div><div><b id="kFly"></b>longest flight (min:s)</div><div><b id="kBat"></b>of the battery pack used</div></div>
+<div id="warn"></div>
+<div class="play"><button type="button" id="play">Play</button><output id="clock"></output><input type="range" id="t" min="0" step="1" aria-label="Moment in the run, in seconds"><select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option></select></div>
+<div class="stat" id="stat"></div>
+<div id="sets"></div>
+<h2>Timeline</h2>
+<div id="gantt"></div>
+</section>
+
+<style>
+.cell{grid-area:cell;display:grid;gap:8px 20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:center}
+.cell h2{grid-column:1/-1}
+.cell svg{width:100%;max-width:460px;display:block}
+.cell svg text{font:500 13px Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;fill:#fdfaf0;text-anchor:middle}
+.cell dl{margin:0;display:grid;grid-template-columns:auto 1fr;font-size:15px}
+.cell dt,.cell dd{margin:0;padding:3px 0;border-bottom:1px solid var(--line)}
+.cell dt{color:var(--soft);padding-right:12px}.cell dd{font-weight:600}
+.cell p{grid-column:1/-1;margin:0;max-width:72ch;font-size:14px;color:var(--soft)}
+#fit{font-size:16px;font-weight:600;color:var(--ink);margin-bottom:6px}#fit.bad{color:light-dark(#a3320b,#ffab85)}
+.warn small{display:block;font-size:14px;font-weight:400;margin-top:4px}
+.warn button{background:#4a3006;color:#f8f1de;border:0;margin-left:6px;min-height:30px;padding:2px 10px}
+</style>
+<section class="cell">
+<h2>Space per drone</h2>
+<svg id="cellsvg" role="img" aria-label="Drone 1 with its neighbors across and deep, to scale, with their fences and GPS drift"></svg>
+<div><p id="fit"></p><dl id="space"></dl></div>
+<p>Drone 1 and its nearest neighbors, across the field and in the row behind, to scale. Dashed lines are the fences, and shaded circles are how far each drone may drift. Long fences run past the edge of the drawing. The field size is representative.</p>
+</section>
+
+<style>
+footer{border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:light-dark(#6b6046,#a39a80)}footer p{margin:0 0 8px}footer button{min-height:32px;font-size:14px;font-weight:500;background:none;padding:2px 10px}footer a{color:inherit}
+.cases .bar{justify-content:flex-start;margin-bottom:8px}
+.cases .bar h2{margin-right:auto}
+#cname{height:36px;width:150px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal;position:sticky;left:0;background:var(--bg);min-width:150px}
+td:nth-child(2),th:nth-child(2){text-align:left;color:var(--soft)}
+thead th{vertical-align:bottom;border-bottom:2px solid var(--ink)}
+thead button{min-height:28px;font-size:13px;padding:0 7px;margin:2px 4px 0 0}
+.sec td{font:700 16px/1.2 Lexend,"Atkinson Hyperlegible",Verdana,Arial,Tahoma,sans-serif;color:var(--mag);padding-top:14px}
+.big td{font-weight:700}
+td .d{max-width:44ch}
+.foot{color:var(--soft);font-size:14px;margin:12px 0 0;max-width:72ch}
+#msg{font-size:14px;color:var(--soft)}
+</style>
+<section class="cases">
+<div class="bar"><h2>Interim values and results</h2><input id="cname" maxlength="24" placeholder="Case name" aria-label="Case name"><button type="button" id="save">Save case</button><button type="button" id="csv" hidden>Save CSV for Excel</button><button type="button" id="copy">Copy table</button><span id="msg" role="status"></span></div>
+<div class="scroll"><table id="tab"></table></div>
+<p class="foot">All times use the higher loiter height and are rounded to whole seconds. Currents and battery use are estimates. The model leaves out wind, differences between pilots and time powered on the pad.</p>
+</section>
+</div>
+<footer>
+<p>© 2026 Abhijit Rao. Shared for academic and research purposes. Comments, collaboration and attribution are welcome.<br>Licensed under the <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">PolyForm Noncommercial License 1.0.0</a>.</p>
+<p>Specification by Abhijit Rao: swarm scheduling, kinematic limits, minimum pad separation (d ≥ 4δ, where δ is GPS drift) and low-glare interface design.<br>Implementation: generative&nbsp;AI (Claude Opus 5.6), with human review at each step.</p>
+<p>For suggestions and corrections, please email: <span id="mail"><button type="button" id="showmail">Show email address</button></span></p>
+<p id="ver"></p>
+</footer>
+</main>
+
+<script>
+{
+const VERSION='1.2.2', BUILD='Dec \'26';
+const OWNER='© 2026 Abhijit Rao. Shared for academic and research purposes. Comments, collaboration and attribution are welcome. Licensed under the PolyForm Noncommercial License 1.0.0.', CREDIT='Specification by Abhijit Rao: swarm scheduling, kinematic limits, minimum pad separation (d ≥ 4δ, where δ is GPS drift) and low-glare interface design. Implementation: generative AI (Claude Opus 5.6), with human review at each step.';
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+// key, unit, default, min, max, step, definition
+const G=[
+['Fleet',[
+ ['total_drones','',53,1,60,1,'Number of drones in the run.'],
+ ['num_sets','',3,1,5,1,'Groups of drones standing side by side. Each set has its own access point.'],
+ ['drones_per_launch','',4,1,60,1,'Drones of one set that lift off together, side by side. A set with more drones than this uses more rows.'],
+ ['agl_high_m','m',13,10,15,1,'Loiter height of even-numbered drones above the ground. All times use this height.'],
+ ['agl_low_m','m',6,4,9,1,'Loiter height of odd-numbered drones, so neighbors fly at different heights.']]],
+['Field',[
+ ['gps_drift_m','m',2.5,1,4,.5,'How far a drone may wander while its pilot holds it still. It sets the gap between fences and the closest pad spacing allowed.']]],
+['Climb and hold',[
+ ['climb_rate_mps','m/s',2,.5,2,.5,'Climb speed. Set as PILOT_SPD_UP on each drone.'],
+ ['climb_buffer_s','s',5,5,20,5,'Pause after one launch reaches its height, before the next lifts off. Lets pilots settle into Loiter.'],
+ ['all_in_air_s','s',30,15,300,15,'Time all drones hold in the air together, counted after the last climb buffer.']]],
+['Descent',[
+ ['descent_rate_mps','m/s',1.5,.5,1.5,.5,'Descent speed from loiter height down to touchdown_agl_m. Set as PILOT_SPD_DN.'],
+ ['touchdown_agl_m','m',3,1,3,1,'Height where Land mode takes over and the drone slows for landing.'],
+ ['touchdown_rate_mps','m/s',.5,.5,1,.5,'Speed from touchdown_agl_m to the ground. 0.5 m/s is the ArduCopter default.'],
+ ['descent_buffer_s','s',3,3,9,3,'Allowance at the end of each landing for the drone to settle and disarm.'],
+ ['descent_set_wait_s','s',0,0,30,6,'Extra wait after a set has landed, before the next one starts down.'],
+ ['human_response_s','s',2,2,10,4,'Time for pilots to react to the descent call. Applied to descent only.']]],
+['Battery and drone',[
+ ['battery_capacity_mah','mAh',2200,1500,2200,100,'Rated capacity of the 2S pack. Match BATT_CAPACITY on the drone.'],
+ ['battery_voltage_v','V',7.4,6.6,8.4,.2,'Pack voltage used to turn power into current. For 2S, 7.4 V is nominal and 8.4 V is full.'],
+ ['base_weight_g','g',298,220,330,1,'The drone as flown, with its battery.'],
+ ['added_weight_g','g',0,0,60,1,'Anything extra the drone carries.'],
+ ['prop_diameter_in','in',4,3,5,1,'Propeller diameter. Larger propellers need less power for the same weight.'],
+ ['overall_efficiency','%',40,25,50,5,'Share of motor power that becomes lift: propeller, motor and speed controller together. Assumed.'],
+ ['electronics_w','W',4,3,6,1,'Power for everything except the motors: flight controller, GPS, RC receiver and telemetry. Assumed.'],
+ ['air_density','kg/m³',1.2,1.2,1.2,0,'Mass of a cubic meter of air near sea level. Fixed in this version.']]]];
+const P=G.flatMap(g=>g[1]), LOC='Where the run takes place. Fixed in this version, because the 50 ft ceiling applies to this location.';
+const INT=[
+['largest_set','drones','Drones in the largest set, with total_drones split evenly over num_sets.'],
+['num_rows','rows','Launches needed by the largest set.'],
+['num_launches','launches','num_sets × num_rows, less any empty launches in the last row.'],
+['agl_plan_m','m','Highest loiter height, used in all calculations.'],
+['climb_s','s','Time to climb to agl_plan_m at climb_rate_mps.'],
+['launch_interval_s','s','climb_s + climb_buffer_s. Time from one launch to the next.'],
+['descent_high_s','s','Time from loiter height down to touchdown_agl_m.'],
+['touchdown_s','s','Time from touchdown_agl_m to the ground.'],
+['descent_s','s','descent_high_s + touchdown_s + descent_buffer_s.'],
+['descent_interval_s','s','descent_s + descent_set_wait_s + human_response_s. Time from one descent to the next.'],
+['last_launch_s','s','Moment the last launch lifts off.'],
+['first_descent_s','s','Moment the first launch starts down.'],
+['last_descent_s','s','Moment the last launch starts down.'],
+['takeoff_weight_g','g','base_weight_g + added_weight_g.'],
+['hover_thrust_n','N','Lift needed to hold the drone in the air.',1],
+['induced_air_speed_mps','m/s','Speed of the air pushed down by the four propellers in hover, from momentum theory.',1],
+['hover_current_a','A','Estimated battery current in hover.',1],
+['climb_current_a','A','Estimated battery current while climbing.',1],
+['descent_current_a','A','Estimated battery current while descending.',1]];
+const mmss=s=>Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
+const RES=[
+['Last set launches','min:s','Counted from the first launch.','last_launch_s'],
+['All drones at loiter height','min:s','The last launch has finished its climb.','all_up_s'],
+['First set starts down','min:s','After the hold and the pilots’ response time.','first_descent_s'],
+['Last set lands','min:s','Length of the full run.','end_s'],
+['Loiter time, first set','s','Time at loiter height for the first launch.','loiter_first'],
+['Loiter time, last set','s','Time at loiter height for the last launch.','loiter_last'],
+['Time in the air, first set','s','Liftoff to landed for the first launch.','air_first'],
+['Time in the air, last set','s','Liftoff to landed for the last launch.','air_last'],
+['Longest flight','s','The longer of the two times above.','longest'],
+['Battery used, longest flight','mAh','Estimate. Leaves out wind and time powered on the pad.','mah'],
+['Pack used, longest flight','%','Battery used as a share of battery_capacity_mah. Estimate.','pct'],
+['Drone spacing','','Fits when both pad spacings are at least min_pad_spacing_m.','fit']];
+// Field is a fixed, representative 455 x 324 ft
+const FL=455*.3048, FW=324*.3048;
+const SPACE=[
+['drones_across','drones','num_sets × drones_per_launch, spread evenly over the 139 m (455 ft) side.'],
+['pad_spacing_across_m','m','Pad to pad along the 139 m side: field length ÷ drones_across.',1],
+['pad_spacing_deep_m','m','Pad to pad along the 99 m (324 ft) side: field width ÷ num_rows.',1],
+['fence_gap_m','m','2 × gps_drift_m, so two neighbors drifting toward each other stay apart.',1],
+['fence_length_m','m','Fence around one drone along the 139 m side: spacing less the gap.',1],
+['fence_width_m','m','Fence around one drone along the 99 m side: spacing less the gap.',1],
+['pad_to_fence_m','m','From the pad to the nearest side of its fence. It must be at least gps_drift_m.',1],
+['min_pad_spacing_m','m','4 × gps_drift_m: room for the gap, plus room for the drone to drift inside its own fence.',1]];
+const BIG=['Last set lands','Longest flight','Pack used, longest flight'];
+
+function space(v){
+ const big=Math.ceil(v.total_drones/v.num_sets),L=Math.min(v.drones_per_launch,big),m={drones_across:Math.min(v.total_drones,v.num_sets*L)},g=v.gps_drift_m;
+ m.pad_spacing_across_m=FL/m.drones_across; m.pad_spacing_deep_m=FW/Math.ceil(big/L); m.fence_gap_m=2*g; m.min_pad_spacing_m=4*g;
+ m.fence_length_m=Math.max(0,m.pad_spacing_across_m-2*g); m.fence_width_m=Math.max(0,m.pad_spacing_deep_m-2*g);
+ m.pad_to_fence_m=Math.min(m.fence_length_m,m.fence_width_m)/2; m.ok=Math.min(m.pad_spacing_across_m,m.pad_spacing_deep_m)>=4*g-1e-9; m.fit=m.ok?'Fits':'Too close'; return m;
+}
+const fits=v=>[...Array(Math.ceil(v.total_drones/v.num_sets)).keys()].map(i=>i+1).filter(L=>space({...v,drones_per_launch:L}).ok);
+function model(v){
+ const R=Math.round, m={}, N=v.total_drones,S=v.num_sets,L=v.drones_per_launch;
+ m.largest_set=Math.ceil(N/S); m.num_rows=Math.ceil(m.largest_set/L);
+ m.num_launches=S*(m.num_rows-1)+(Math.floor(N/S)>(m.num_rows-1)*L?S:N%S);
+ m.agl_plan_m=Math.max(v.agl_high_m,v.agl_low_m);
+ m.climb_s=R(m.agl_plan_m/v.climb_rate_mps); m.launch_interval_s=m.climb_s+v.climb_buffer_s;
+ m.descent_high_s=R((m.agl_plan_m-v.touchdown_agl_m)/v.descent_rate_mps); m.touchdown_s=R(v.touchdown_agl_m/v.touchdown_rate_mps);
+ m.descent_s=m.descent_high_s+m.touchdown_s+v.descent_buffer_s;
+ m.descent_interval_s=m.descent_s+v.descent_set_wait_s+v.human_response_s;
+ const n=m.num_launches; m.last_launch_s=(n-1)*m.launch_interval_s;
+ m.first_descent_s=n*m.launch_interval_s+v.all_in_air_s+v.human_response_s; m.last_descent_s=m.first_descent_s+(n-1)*m.descent_interval_s;
+ m.takeoff_weight_g=v.base_weight_g+v.added_weight_g; const T=m.hover_thrust_n=m.takeoff_weight_g/1000*9.81;
+ const w=m.induced_air_speed_mps=Math.sqrt(T/(2*v.air_density*Math.PI*(v.prop_diameter_in*.0254)**2));
+ const I=u=>(T*(u/2+Math.sqrt((u/2)**2+w*w))/(v.overall_efficiency/100)+v.electronics_w)/v.battery_voltage_v;
+ m.hover_current_a=I(0); m.climb_current_a=I(v.climb_rate_mps); m.descent_current_a=I(-v.descent_rate_mps);
+ m.all_up_s=m.last_launch_s+m.climb_s; m.end_s=m.last_descent_s+m.descent_s;
+ m.loiter_first=m.first_descent_s-m.climb_s; m.loiter_last=m.last_descent_s-m.last_launch_s-m.climb_s;
+ m.air_first=m.first_descent_s+m.descent_s; m.air_last=m.end_s-m.last_launch_s; m.longest=Math.max(m.air_first,m.air_last);
+ m.mah=(m.climb_s*m.climb_current_a+(m.longest-m.climb_s-m.descent_s)*m.hover_current_a+m.descent_s*m.descent_current_a)/3.6;
+ m.pct=100*m.mah/v.battery_capacity_mah; return Object.assign(m,space(v));
+}
+// ---- state
+const D=Object.fromEntries(P.map(p=>[p[0],p[2]])); D.location='UCI-ARC';
+let st={v:{...D},cases:[{n:'Case (i)',v:{...D}},{n:'Case (ii)',v:{...D,descent_set_wait_s:6}}],t:40}, M, LA=[], timer=0;
+const maxOf=p=>p[0]=='drones_per_launch'?Math.ceil(st.v.total_drones/st.v.num_sets):p[4];
+const snap=(p,x)=>{const [,,def,lo,,s]=p,hi=maxOf(p);x=parseFloat(x);if(!isFinite(x))return def<hi?def:hi;if(!s)return def;return +Math.min(hi,Math.max(lo,lo+Math.round((x-lo)/s)*s)).toFixed(1)};
+const clean=v=>{const o={location:'UCI-ARC'},keep=st.v;st.v=o;for(const p of P)o[p[0]]=snap(p,v?.[p[0]]??p[2]);st.v=keep;return o};
+const store=()=>{try{localStorage.setItem('swarm1',JSON.stringify(st))}catch{}};
+const old=v=>{if(v&&!('gps_drift_m' in v)&&P.every(p=>p[0]=='gps_drift_m'||p[0]=='descent_set_wait_s'||v[p[0]]==(p[0]=='drones_per_launch'?6:p[2])))v.drones_per_launch=4};
+const load=s=>{if(!s?.v)return;[s,...(s.cases||[])].forEach(c=>old(c.v));st={v:clean(s.v),cases:(s.cases||[]).slice(0,8).map(c=>({n:String(c.n).slice(0,24),v:clean(c.v)})),t:+s.t||0}};
+// ---- inputs
+const K=(k,d)=>`<button type="button" class="k" data-d="${esc(d)}">${k.replace(/_/g,"_<wbr>")}</button>`;
+$('rows').innerHTML=`<div class="r">${K('location',LOC)}<div class="v"><input id="location" readonly></div><div class="d">${LOC}</div></div>`+
+G.map(([h,ps])=>`<h3>${h}</h3>`+ps.map(([k,u,d,lo,hi,s,def])=>`<div class="r">${K(k,def)}<div class="v"><input id="${k}" type="number" inputmode="decimal" min="${lo}" max="${hi}" step="${s||1}" aria-label="${k}" ${s?'':'disabled'}><span>${u}</span></div>${s?`<input type="range" id="${k}-r" min="${lo}" max="${hi}" step="${s}" aria-label="${k} slider">`:''}<div class="d">${def}</div></div>`).join('')).join('');
+function put(){ for(const p of P){const k=p[0],hi=maxOf(p),r=$(k+'-r');$(k).max=hi;if(r){r.max=hi;r.value=st.v[k]}$(k).value=st.v[k]} $('location').value=st.v.location;}
+function set(k,x){ st.v[k]=snap(P.find(p=>p[0]==k),x); st.v.drones_per_launch=snap(P[2],st.v.drones_per_launch); put(); calc() }
+$('rows').addEventListener('input',e=>{if(e.target.type=='range')set(e.target.id.slice(0,-2),e.target.value)});
+$('rows').addEventListener('change',e=>{if(e.target.type!='range'&&e.target.id!='location')set(e.target.id,e.target.value)});
+$('in').addEventListener('submit',e=>e.preventDefault());
+$('reset').onclick=()=>{st.v={...D};put();calc()};
+$('showdefs').onclick=e=>{const on=document.body.classList.toggle('defs');e.currentTarget.setAttribute('aria-pressed',on)};
+// ---- definitions on hover, focus or tap
+const tip=$('tip'), show=b=>{tip.textContent=b.dataset.d;tip.hidden=false;const r=b.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';tip.style.top=(r.bottom+h+8<innerHeight?r.bottom+4:r.top-h-4)+'px'};
+for(const ev of ['pointerover','focusin','click'])document.addEventListener(ev,e=>{const b=e.target.closest?.('[data-d]');if(b&&!document.body.classList.contains('defs'))show(b);else tip.hidden=true});
+addEventListener('scroll',()=>tip.hidden=true,true);addEventListener('keydown',e=>{if(e.key=='Escape')tip.hidden=true});
+// ---- drawing
+const NAMES=['Waiting','Climbing','Loitering','Descending','Landed'];
+$('ver').textContent=`Version ${VERSION}, ${BUILD}`;
+$('stat').innerHTML=NAMES.map((n,i)=>`<span><i class="s${i}"></i>${n} <b id="c${i}"></b></span>`).join('')+'<span><i class="nx"></i><span id="next"></span></span>';
+// line up the Down times with the last circle of a full row
+const align=()=>{for(const e of document.querySelectorAll('.set')){const d=e.querySelector('.dr');e.style.setProperty('--pw',Math.max(...[...d.children].map(i=>i.offsetLeft+i.offsetWidth))-d.offsetLeft+'px')}};
+new ResizeObserver(align).observe($('sets'));
+function calc(){
+ M=model(st.v); const v=st.v,S=v.num_sets,N=v.total_drones,L=v.drones_per_launch; LA=[];
+ const size=[...Array(S)].map((_,s)=>Math.floor(N/S)+(s<N%S)), start=size.map((_,s)=>1+size.slice(0,s).reduce((a,b)=>a+b,0));
+ for(let r=0;r<M.num_rows;r++)for(let s=0;s<S;s++){const c=Math.min(L,size[s]-r*L);if(c>0){const k=LA.length,a=start[s]+r*L;LA.push({s,r,a,b:a+c-1,up:k*M.launch_interval_s,dn:M.first_descent_s+k*M.descent_interval_s})}}
+ $('sets').style.gridTemplateColumns=`repeat(auto-fit,minmax(max(136px,calc(${100/S}% - 8px)),1fr))`;
+ $('sets').innerHTML=size.map((z,s)=>z?`<div class="set"><h3>Set ${s+1}</h3>`+LA.map((l,k)=>l.s!=s?'':`<div class="L" id="L${k}"><div class="dr" style="--n:${L}">`+[...Array(l.b-l.a+1)].map((_,q)=>{const n=l.a+q;return `<i style="--k:${n%2?(v.agl_low_m/v.agl_high_m).toFixed(2):1}">${n}</i>`}).join('')+`</div><p><span>Up ${mmss(l.up)}</span><span>Down ${mmss(l.dn)}</span></p></div>`).join('')+'</div>':'').join('');
+ align();
+ const E=M.end_s,p=x=>(100*x/E).toFixed(2)+'%',seg=(c,a,b)=>`<i class="s${c}" style="outline:0;left:${p(a)};width:${p(b-a)}"></i>`;
+ const step=[15,30,60,120,300,600,1200,1800,3600].find(x=>E/x<=6)||7200; let ax='';for(let x=0;x<=E-step*.3;x+=step)ax+=`<span style="left:${p(x)}">${x?mmss(x):0}</span>`;
+ $('gantt').innerHTML=LA.map(l=>`<div class="g"><span>Set ${l.s+1}: ${l.a==l.b?l.a:l.a+'–'+l.b}</span><div class="tr">${seg(1,l.up,l.up+M.climb_s)}${seg(2,l.up+M.climb_s,l.dn)}${seg(3,l.dn,l.dn+M.descent_s)}</div></div>`).join('')+`<div class="g"><span>min:s</span><div class="ax">${ax}</div></div><div id="ph" style="height:${LA.length*20+10}px"></div>`;
+ cell(v);
+ $('kEnd').textContent=mmss(E);$('kFly').textContent=mmss(M.longest);$('kBat').textContent=Math.round(M.pct)+'%';
+ const w=[];
+ if(!M.ok){const F=fits(v),a=F[0],b=F.at(-1);w.push(`Drones are too close: ${tight(M)}, and ${v.gps_drift_m} m of GPS drift needs ${M.min_pad_spacing_m} m. `+(F.length?`Set drones_per_launch to ${a==b?a:a+' to '+b}. <button type="button" data-fit="${b}">Use ${b}</button>`:'No drones_per_launch fits. Use fewer drones or fewer sets.'))}
+ if(M.pct>80)w.push(M.pct>100?'The longest flight needs more than one full battery pack.':'The longest flight uses more than 80% of the battery pack.');
+ const big=M.largest_set; // the WiFi design allows 20 drones per access point, and only channels 1, 6 and 11 do not overlap
+ if(big>=20||S>3)w.push(`This is a what-if: ${N} drones on ${S} access point${S>1?'s, one per set,':''} means up to ${big} drones on ${S>1?'each':'that'} AP for 2.4 GHz telemetry.* `+(S>3?'Only three 2.4 GHz channels do not overlap, so some access points would share one.':'')+'<small>* Please refer to the companion documentation for the recommended dual-band AP specifications and the broader use of 2.4 GHz and 5 GHz in an environment crowded with 2.4 GHz ExpressLRS RX/TX links.</small>');
+ if(v.touchdown_rate_mps>v.descent_rate_mps)w.push('The touchdown speed is faster than the descent speed.');
+ $('warn').innerHTML=w.map(x=>`<p class="warn">${x}</p>`).join('');$('warn').hidden=!w.length;
+ $('t').max=E; st.t=Math.min(st.t,E); tick(); table(); store();
+}
+const tight=m=>[[m.pad_spacing_across_m,'across'],[m.pad_spacing_deep_m,'deep']].filter(x=>x[0]<m.min_pad_spacing_m-1e-9).map((x,i)=>x[0].toFixed(1)+(i?' m ':' m pad to pad ')+x[1]).join(' and ');
+function cell(v){
+ const m=M,f=x=>x.toFixed(1),ft=x=>Math.round(x/.3048),bad=!m.ok,sx=m.pad_spacing_across_m,sy=m.pad_spacing_deep_m,g=v.gps_drift_m,two=m.drones_across>1,below=m.num_rows>1,ba=sx<4*g-1e-9,bd=sy<4*g-1e-9,side=ba&&bd?'across and deep':ba?'across':'deep';
+ $('space').innerHTML=[['Field','139 × 99 m, 3.4 acres'],['Drones',`${v.total_drones}: ${m.drones_across} across, ${m.num_rows} deep`],['Pad to pad, across',`${f(sx)} m (${ft(sx)} ft)`],['Pad to pad, deep',`${f(sy)} m (${ft(sy)} ft)`],['Closest allowed',`${f(4*g)} m (${ft(4*g)} ft)`],['Gap between fences',`${f(2*g)} m`],['Fence per drone',m.fence_length_m*m.fence_width_m?`${f(m.fence_length_m)} × ${f(m.fence_width_m)} m`:'No room'],['Pad to nearest fence',`${f(m.pad_to_fence_m)} m`]].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+ $('fit').className=bad?'bad':''; $('fit').textContent=bad?(m.pad_to_fence_m?`Too close, ${side}. A ${g} m drift crosses the fence.`:`Too close, ${side}. There is no room for a fence.`):`Fits. A ${g} m drift stays inside the fence.`;
+ const W=307,X=80,crop=Math.min(sy/2,1.1*sx),wc=two?sx:Math.min(sx,4*sy),k=Math.min((two?214:150)/(wc*(two?2:1)),(below?270:170)/((below?sy:0)+2*crop)),y0=42,y1=y0+crop*k,y2=y1+sy*k,yb=(below?y2:y1)+crop*k,H=yb+12,x1=X+(W-X-12-wc*k*(two?2:1))/2+wc*k/2,x2=x1+sx*k;
+ const fw=m.fence_length_m*k,fh=m.fence_width_m*k,c=bad?'#ffb08a':'#fdfaf0',q=Math.max(7,Math.min(11,g*k*.8)),L=Math.min(v.drones_per_launch,m.largest_set),lx=x1-wc*k/2-8,w='#fdfaf0',o='#ffb08a';
+ const D3=[[x1,y1,1],...(two?[[x2,y1,L>1?2:1+m.largest_set]]:[]),...(below?[[x1,y2,1+L]]:[])];
+ const e=$('cellsvg');e.setAttribute('viewBox',`0 0 ${W} ${H.toFixed(1)}`);
+ e.innerHTML=`<clipPath id="cp"><rect x="${lx+8}" y="${y0-2}" width="${W-lx-14}" height="${yb-y0+4}"/></clipPath><rect width="${W}" height="${H}" rx="6" fill="var(--field)"/><g clip-path="url(#cp)">`+D3.map(([x,y,n])=>`<circle cx="${x}" cy="${y}" r="${g*k}" fill="${bad?'#dd6f3e':w}" fill-opacity="${bad?.6:.25}"/>`+(fw&&fh?`<rect x="${x-fw/2}" y="${y-fh/2}" width="${fw}" height="${fh}" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="5 3"/>`:'')+`<circle cx="${x}" cy="${y}" r="${q}" fill="var(--loiter)"/><text x="${x}" y="${y+4}" style="fill:#222;font-size:${q<9?10:13}px">${n}</text>`).join('')+'</g>'+
+ (two?`<path fill="none" stroke="${ba?o:w}" stroke-width="1.4" d="M${x1} 24V36M${x2} 24V36M${x1} 30H${x2}"/><text x="${(x1+x2)/2}" y="17" style="fill:${ba?o:w}">${f(sx)} m across</text>`:'')+
+ (below?`<path fill="none" stroke="${bd?o:w}" stroke-width="1.4" d="M${lx-6} ${y1}H${lx+6}M${lx-6} ${y2}H${lx+6}M${lx} ${y1}V${y2}"/><text x="${lx-9}" y="${(y1+y2)/2-3}" style="text-anchor:end;fill:${bd?o:w}">${f(sy)} m</text><text x="${lx-9}" y="${(y1+y2)/2+14}" style="text-anchor:end;fill:${bd?o:w}">deep</text>`:'')+
+ (two&&below&&yb-y1-crop*k>50?`<text x="${x1+sx*k/2+8}" y="${yb-28}" style="text-anchor:start">${f(2*g)} m between</text><text x="${x1+sx*k/2+8}" y="${yb-11}" style="text-anchor:start">all fences</text>`:'');
+}
+function tick(){
+ const t=st.t,c=[0,0,0,0,0],nx=LA.findIndex(l=>l.up>t);
+ $('next').textContent=nx<0?'All launched':`Next: ${LA[nx].a==LA[nx].b?LA[nx].a:LA[nx].a+'–'+LA[nx].b} at ${mmss(LA[nx].up)}`; $('clock').textContent=mmss(Math.floor(t)); $('t').value=t; $('t').setAttribute('aria-valuetext',mmss(Math.floor(t)));
+ LA.forEach((l,k)=>{const x=t-l.up,y=t-l.dn,H=M.agl_plan_m,td=st.v.touchdown_agl_m;
+  const s=x<0?0:x<M.climb_s?1:y<0?2:y<M.descent_s?3:4;
+  const h=s==1?x/M.climb_s:s==2?1:s==3?(y<M.descent_high_s?1-(y/M.descent_high_s)*(1-td/H):Math.max(0,td/H*(1-(y-M.descent_high_s)/M.touchdown_s))):0;
+  c[s]+=l.b-l.a+1; const e=$('L'+k); e.style.setProperty('--h',h.toFixed(3)); e.classList.toggle('next',k==nx); if(e.dataset.s!=s){e.dataset.s=s;for(const i of e.querySelectorAll('i'))i.className='s'+s}});
+ c.forEach((n,i)=>$('c'+i).textContent=n);
+ $('ph').style.left=`calc(112px + (100% - 112px)*${t/M.end_s})`;
+}
+$('warn').onclick=e=>{const b=e.target.closest('[data-fit]');if(b)set('drones_per_launch',b.dataset.fit)};
+// drag the line, or press anywhere on the timeline
+{const G=$('gantt');let on=false;const go=e=>{const b=G.querySelector('.tr').getBoundingClientRect();st.t=Math.max(0,Math.min(1,(e.clientX-b.left)/b.width))*M.end_s;tick()};
+G.onpointerdown=e=>{if(e.button)return;on=true;G.setPointerCapture(e.pointerId);go(e)};G.onpointermove=e=>{if(on)go(e)};G.onpointerup=G.onpointercancel=()=>{on=false;store()}}
+const stop=()=>{cancelAnimationFrame(timer);timer=0;$('play').textContent='Play'};
+$('play').onclick=()=>{ if(timer)return stop(); if(st.t>=M.end_s)st.t=0; let last=performance.now(); $('play').textContent='Pause';
+ const run=n=>{st.t=Math.min(M.end_s,st.t+(n-last)/1000*$('speed').value);last=n;tick();if(st.t>=M.end_s)stop();else timer=requestAnimationFrame(run)}; timer=requestAnimationFrame(run)};
+$('t').oninput=e=>{st.t=+e.target.value;tick()};
+// ---- table, cases, export
+const cols=()=>[{n:'Current',v:st.v},...st.cases], num=(x,dp)=>dp?x.toFixed(1):String(Math.round(x));
+function table(){
+ const C=cols().map(c=>({...c,m:model(c.v)})), n=C.length+2, dif=P.filter(p=>C.some(c=>c.v[p[0]]!=C[0].v[p[0]]));
+ const row=(k,u,d,f,b)=>`<tr${b?' class="big"':''}><td>${K(k,d)}<div class="d">${esc(d)}</div></td><td>${u}</td>${C.map(c=>`<td>${f(c)}</td>`).join('')}</tr>`, sec=t=>`<tr class="sec"><td colspan="${n}">${t}</td></tr>`;
+ $('tab').innerHTML=`<thead><tr><th>Name</th><th>Unit</th>${C.map((c,i)=>`<th>${esc(c.n)}${i?`<br><button type="button" data-load="${i-1}" aria-label="Load ${esc(c.n)} into the inputs">Load</button><button type="button" data-del="${i-1}" aria-label="Remove ${esc(c.n)}">Remove</button>`:''}</th>`).join('')}</tr></thead><tbody>`+
+ (dif.length?sec('Inputs that differ')+dif.map(p=>row(p[0],p[1],p[6],c=>c.v[p[0]])).join(''):'')+
+ sec('Results')+RES.map(r=>row(r[0],r[1],r[2],c=>r[1]=='min:s'?mmss(c.m[r[3]]):r[3]=='fit'?c.m.fit:num(c.m[r[3]]),BIG.includes(r[0]))).join('')+
+ sec('Interim values')+INT.map(r=>row(r[0],r[1],r[2],c=>num(c.m[r[0]],r[3]))).join('')+sec('Space per drone')+SPACE.map(r=>row(r[0],r[1],r[2],c=>num(c.m[r[0]],r[3]))).join('')+'</tbody>';
+}
+$('tab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.load){st.v={...st.cases[b.dataset.load].v};put();calc()}else if(b.dataset.del){st.cases.splice(b.dataset.del,1);table();store()}});
+const say=(s)=>{$('msg').textContent=s;setTimeout(()=>{if($('msg').textContent==s)$('msg').textContent=''},5000)};
+$('save').onclick=()=>{if(st.cases.length>=8)return say('Eight cases is the limit. Remove one first.');const n=$('cname').value.trim()||'Case '+(st.cases.length+1);st.cases.push({n,v:{...st.v}});$('cname').value='';table();store();say(n+' saved.')};
+function grid(){
+ const C=cols().map(c=>({...c,m:model(c.v)})), T=s=>/^[=+\-@\t]/.test(s)?"'"+s:s, r2=x=>+x.toFixed(2);
+ const o=[['Name','Unit',...C.map(c=>T(c.n)),'Definition'],['1. Inputs'],['location','',...C.map(c=>T(c.v.location)),LOC]];
+ for(const p of P)o.push([p[0],p[1],...C.map(c=>c.v[p[0]]),p[6]]);
+ o.push([],['2. Interim values']); for(const r of INT)o.push([r[0],r[1],...C.map(c=>r2(c.m[r[0]])),r[2]]);
+ o.push([],['3. Results']); for(const r of RES){ if(r[1]=='min:s')o.push([r[0],'min s',...C.map(c=>mmss(c.m[r[3]]).replace(':',' min ')+' s'),r[2]]); o.push([r[0],r[1]=='min:s'?'s':r[1],...C.map(c=>r[3]=='fit'?c.m.fit:Math.round(c.m[r[3]])),r[2]]) }
+ o.push([],['4. Space per drone']); for(const q of SPACE)o.push([q[0],q[1],...C.map(c=>r2(c.m[q[0]])),q[2]]);
+ o.push([],[OWNER],[CREDIT],[`Piloted Drone Swarm (PiDS) Simulator, version ${VERSION}, ${BUILD}`]);
+ return o;
+}
+const csv=()=>'\ufeff'+grid().map(r=>r.map(x=>/[",\n]/.test(x)?'"'+String(x).replace(/"/g,'""')+'"':x).join(',')).join('\r\n');
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(grid().map(r=>r.map(x=>String(x).replace(/[\t\n]/g,' ')).join('\t')).join('\n'));say('Copied. Paste it into Excel.')}catch{say('The browser blocked copying.')}};
+$('csv').onclick=async()=>{try{await dl.save({filename:'piloted-swarm-model.csv',data:csv()});say('Saved.')}catch(e){say(e?.code=='declined'?'Not saved.':'Saving is not available here. Use Copy table.')}};
+// inside Claude, saving goes through its own prompt; on any other site the browser saves the file directly
+let dl=null;
+if(window.claude?.use)window.claude.use('downloads').then(d=>{dl=d;$('csv').hidden=!d}).catch(()=>{});
+else{dl={save:async({filename,data})=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}};$('csv').hidden=false}
+window.swarmTest={model,csv,D,fits};
+// The address is put together only when someone asks for it, so it never appears in the page's code
+$('showmail').onclick=()=>{const a=[[118,101,115,101,102],[121,103,109],[105,104,121]].map(w=>w.map(c=>String.fromCharCode(c-4)).join('')),m=a[0]+String.fromCharCode(64)+a.slice(1).join('.'),l=document.createElement('a');l.href='mail'+'to:'+m;l.textContent=m;$('mail').replaceChildren(l);l.focus()};
+// ---- start
+const hot=window.claude?.hot; hot?.snapshot?.(()=>st);
+const start=d=>{let s=d&&d.v?d:null;if(!s)try{s=JSON.parse(localStorage.getItem('swarm1'))}catch{} try{load(s)}catch{} put();calc()};
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body></html>
