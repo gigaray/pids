@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  Piloted Drone Swarm (PiDS) Simulator, version 1.2.2, Dec '26
+  Piloted Drone Swarm (PiDS) Simulator, version 1.3.0, Dec '26
   © 2026 Abhijit Rao. Shared for academic and research purposes. Comments, collaboration and attribution are welcome.
   Licensed under the PolyForm Noncommercial License 1.0.0. https://polyformproject.org/licenses/noncommercial/1.0.0
   Required Notice: Copyright 2026 Abhijit Rao (https://github.com/gigaray/pids)
@@ -8,6 +8,22 @@
 -->
 <html lang="en"><head><meta charset="utf-8">
 <title>Piloted Drone Swarm (PiDS) Simulator</title>
+<link rel="artifact-thumbnail" href="card.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="description" content="Plan a flight of up to 60 drones, each with its own pilot. See the launch order, how long it takes, the battery used and the space each drone needs.">
+<meta name="author" content="Abhijit Rao">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PiDS Simulator">
+<meta property="og:title" content="Piloted Drone Swarm (PiDS) Simulator">
+<meta property="og:description" content="Plan a flight of up to 60 drones, each with its own pilot. See the launch order, how long it takes, the battery used and the space each drone needs.">
+<meta property="og:url" content="https://gigaray.github.io/pids/">
+<meta property="og:image" content="https://gigaray.github.io/pids/card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Piloted Drone Swarm (PiDS) Simulator: three sets of numbered drones, colored by flight status">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:search" content="Classroom simulator of a piloted drone swarm. Set the number of drones, sets, heights, speeds, waits and battery, then watch each launch climb, loiter, descend and land on a field drawing with a timeline. Shows when the last set lands, the longest flight and battery used, compares saved cases, checks the space and fence per drone against GPS drift, and saves a CSV for Excel. A swarm launch planner or flight timing calculator.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
@@ -30,6 +46,11 @@ button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-r
 <style>
 header{padding-block:18px 12px}
 header p{margin:0 0 12px;max-width:68ch}header h1+p{margin-top:8px;font-weight:600;color:var(--mag)}
+@media(min-width:900px){header{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:0 32px;align-items:start}header .notes{grid-column:1/-1}}
+#now{background:var(--pane);border-radius:10px;padding:12px 14px;margin:2px 0 14px;display:grid;grid-template-columns:104px 1fr;gap:4px 14px;align-items:center}
+#now h2{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:16px;line-height:1.4}#now time{font-weight:500;color:var(--soft)}
+#now svg{width:104px;display:block}#now svg text{font:600 11px Lexend,Verdana,sans-serif;fill:var(--soft);text-anchor:middle}
+#now ul{margin:0;padding:0;list-style:none;font-size:15px}#now li{margin:0 0 2px}#now .by{grid-column:1/-1;margin:2px 0 0;font-size:13px;color:var(--soft)}
 header a{color:inherit;text-underline-offset:3px}
 .notes{display:grid;gap:6px;margin:0;padding:0;border:0}
 .notes label{display:flex;gap:8px;font-size:15px;color:var(--soft)}
@@ -37,10 +58,20 @@ header a{color:inherit;text-underline-offset:3px}
 .notes b{color:var(--mag);font-weight:600}
 </style>
 <header>
+<div>
 <h1>Piloted Drone Swarm (PiDS) Simulator</h1>
-<p>An independent project put together by Abhijit Rao, inspired by the UCI <a href="https://www.techrxiv.org/doi/full/10.36227/techrxiv.175695608.82891552/v1" target="_blank" rel="noopener">ECPS 295</a> Drone class (Fall 2026).</p>
+<p>Inspired by the UCI <a href="https://www.techrxiv.org/doi/full/10.36227/techrxiv.175695608.82891552/v1" target="_blank" rel="noopener">ECPS 295</a> Drone class (Fall 2026), the PiDS Simulator is an independent project by Abhijit Rao.</p>
 <p>Plan a flight of up to 60 drones, each with its own pilot. Change the inputs to see roughly how long the flight takes, how much battery it uses, and whether the drones have enough space. Use the spacing to draw up fencing requirements in Mission Planner or a similar tool. The results are estimates for classroom use.</p>
 <p>This simulation is not a flight authorization tool, and it may not conform to the FAA regulations for your locality.</p>
+</div>
+<section id="now" aria-label="Conditions now at UCI-ARC">
+<h2>Now at UCI-ARC <time id="nowt"></time></h2>
+<svg viewBox="0 0 104 104" role="img" aria-label="Drone icon with a wind compass"><circle cx="52" cy="52" r="40" fill="none" stroke="var(--line)" stroke-width="2"/><text x="52" y="9">N</text><text x="99" y="56">E</text><text x="52" y="103">S</text><text x="5" y="56">W</text>
+<g transform="translate(29 29) scale(.72)"><rect width="64" height="64" rx="13" fill="#4d4e28"/><path d="M18 18 46 46M46 18 18 46" stroke="#f8f1de" stroke-width="5" stroke-linecap="round"/><g fill="#4d4e28" stroke="#e6cd5e" stroke-width="4.5"><circle cx="17" cy="17" r="8.5"/><circle cx="47" cy="17" r="8.5"/><circle cx="17" cy="47" r="8.5"/><circle cx="47" cy="47" r="8.5"/></g><rect x="24" y="24" width="16" height="16" rx="5" fill="#f8f1de"/></g>
+<path id="wind" d="M52 27 45 10 52 14 59 10Z" fill="var(--mag)" style="display:none"/></svg>
+<ul id="nowl"></ul>
+<p class="by" id="nowby"></p>
+</section>
 <fieldset class="notes" disabled aria-label="Notices">
 <label><input type="checkbox" id="n1" checked><span><b>UCI-ARC is in Class C controlled airspace (SNA).</b> 50 ft (15 m) AGL is the hard ceiling, with instant automated LAANC approval.</span></label>
 <label><input type="checkbox" id="n2" checked><span>Each recreational flyer holds a TRUST certificate.</span></label>
@@ -174,7 +205,7 @@ td .d{max-width:44ch}
 
 <script>
 {
-const VERSION='1.2.2', BUILD='Dec \'26';
+const VERSION='1.3.0', BUILD='Dec \'26';
 const OWNER='© 2026 Abhijit Rao. Shared for academic and research purposes. Comments, collaboration and attribution are welcome. Licensed under the PolyForm Noncommercial License 1.0.0.', CREDIT='Specification by Abhijit Rao: swarm scheduling, kinematic limits, minimum pad separation (d ≥ 4δ, where δ is GPS drift) and low-glare interface design. Implementation: generative AI (Claude Opus 5.6), with human review at each step.';
 const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // key, unit, default, min, max, step, definition
@@ -400,6 +431,43 @@ else{dl={save:async({filename,data})=>{const a=document.createElement('a'),u=URL
 window.swarmTest={model,csv,D,fits};
 // The address is put together only when someone asks for it, so it never appears in the page's code
 $('showmail').onclick=()=>{const a=[[118,101,115,101,102],[121,103,109],[105,104,121]].map(w=>w.map(c=>String.fromCharCode(c-4)).join('')),m=a[0]+String.fromCharCode(64)+a.slice(1).join('.'),l=document.createElement('a');l.href='mail'+'to:'+m;l.textContent=m;$('mail').replaceChildren(l);l.focus()};
+// ---- conditions now at UCI-ARC: daylight is worked out here, weather comes from UAV Meteo (no key needed)
+{
+const LAT=33.638541, LON=-117.827262, TZ='America/Los_Angeles', RAD=Math.PI/180;
+const clock=d=>d.toLocaleTimeString('en-US',{timeZone:TZ,hour:'numeric',minute:'2-digit'});
+// sunrise equation, good to about a minute or two
+const sun=(day,rise)=>{const js=Math.round(day-2451545)+.0008-LON/360,M=(357.5291+.98560028*js)%360,C=1.9148*Math.sin(M*RAD)+.02*Math.sin(2*M*RAD)+.0003*Math.sin(3*M*RAD),l=(M+C+282.9372)%360,tr=2451545+js+.0053*Math.sin(M*RAD)-.0069*Math.sin(2*l*RAD),sd=Math.sin(l*RAD)*Math.sin(23.4397*RAD),cd=Math.cos(Math.asin(sd)),w=Math.acos((Math.sin(-.833*RAD)-Math.sin(LAT*RAD)*sd)/(Math.cos(LAT*RAD)*cd))/RAD;return new Date((tr+(rise?-1:1)*w/360-2440587.5)*864e5)};
+let wx=null, note='';
+const DIR=['N','NE','E','SE','S','SW','W','NW'], RATE={good:'Good',caution:'Caution',bad:'Poor'}, F={wind:'wind',gust:'gusts',precip:'rain',visibility:'visibility',kp:'geomagnetic activity',cloud:'cloud',temperature:'temperature',humidity:'humidity',uv:'UV',aqi:'air quality',windShear:'wind shear'};
+const num=x=>typeof x=='number'&&isFinite(x);
+function draw(){
+ const d=new Date(), noon=new Date(d.toLocaleDateString('en-US',{timeZone:TZ})+' 12:00 UTC').getTime()/864e5+2440587.5, up=sun(noon,1), dn=sun(noon,0), L=[];
+ $('nowt').textContent=d.toLocaleDateString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric'})+', '+clock(d);
+ const c=wx?.current;
+ if(c){
+  if(num(c.windSpeedMs))L.push(`Wind ${c.windSpeedMs.toFixed(1)} m/s`+(num(c.windFromDeg)?` from ${DIR[Math.round(c.windFromDeg/45)%8]}`:'')+(num(c.windGustMs)?`, gusts ${c.windGustMs.toFixed(1)}`:''));
+  if(num(c.temperatureC))L.push(`${Math.round(c.temperatureC)} °C`+(num(c.cloudCover)?`, ${Math.round(c.cloudCover)}% cloud`:''));
+  if(num(c.kpIndex))L.push(`Geomagnetic Kp ${c.kpIndex.toFixed(1)}`);
+  const why=Object.entries(wx.ratings||{}).filter(([k,v])=>F[k]&&(v=='caution'||v=='bad')).map(x=>F[x[0]]);
+  if(RATE[wx.flightStatus])L.push(`UAV Meteo rating: ${RATE[wx.flightStatus]}`+(why.length?` (${why.join(', ')})`:''));
+ }
+ const left=Math.round((dn-d)/6e4);
+ L.push(d<up?`Sunrise ${clock(up)}`:d<dn?`Sunset ${clock(dn)}, ${left>=60?Math.floor(left/60)+' h ':''}${left%60} min of daylight left`:`The sun set at ${clock(dn)}`);
+ $('nowl').innerHTML=L.map(x=>`<li>${esc(x)}</li>`).join('');
+ const w=$('wind'),on=c&&num(c.windFromDeg);w.style.display=on?'':'none';if(on)w.setAttribute('transform',`rotate(${c.windFromDeg} 52 52)`);
+ if(c)$('nowby').innerHTML='A planning aid, not flight clearance. Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) and NOAA SWPC. Ratings: <a href="https://uavmeteo.com/" target="_blank" rel="noopener">UAV Meteo</a>.';
+ else $('nowby').textContent=note;
+}
+async function weather(){
+ if(window.claude){note='Live wind and weather show on the GitHub version of this page.';return draw()}
+ const K='pidswx';let old=null;try{old=JSON.parse(localStorage.getItem(K))}catch{}
+ if(old&&Date.now()-old.at<6e5){wx=old.w;return draw()}
+ try{const q=await fetch(`https://uavmeteo.com/api/v1/conditions?lat=${LAT}&lon=${LON}&profile=lightweight`,{signal:AbortSignal.timeout(12000)});if(!q.ok)throw 0;const w=await q.json();if(!w?.current)throw 0;wx=w;try{localStorage.setItem(K,JSON.stringify({at:Date.now(),w}))}catch{}}
+ catch{wx=old&&Date.now()-old.at<36e5?old.w:null;note='Live weather isn’t available right now.'}
+ draw();
+}
+draw();weather();setInterval(draw,3e4);setInterval(weather,6e5);
+}
 // ---- start
 const hot=window.claude?.hot; hot?.snapshot?.(()=>st);
 const start=d=>{let s=d&&d.v?d:null;if(!s)try{s=JSON.parse(localStorage.getItem('swarm1'))}catch{} try{load(s)}catch{} put();calc()};
